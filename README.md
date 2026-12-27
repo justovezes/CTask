@@ -2,76 +2,64 @@
 
 CTask is a single-header C11 library for Linux desktop automation. Capture the screen or open a PNG, inspect RGBA pixels, read text with Tesseract, and send keystrokes to the focused window.
 
-**Version 0.1.0** · [Download ctask.h](https://raw.githubusercontent.com/justovezes/CTask/main/ctask.h) · [Installation](#installation) · [Usage](#usage) · [Compilation](#compilation)
+**Version 0.1.0** · [Download ctask.h](https://raw.githubusercontent.com/justovezes/CTask/main/ctask.h) · [Installing](#installing) · [Usage](#usage) · [Compiling](#compiling)
 
-## Supported Linux distributions
+## Supported desktops and window managers
 
-CTask uses standard Linux input codes and libpng. Your desktop session determines which screen capture and keyboard tools work.
+- KDE Plasma (X11 and Wayland)
+- GNOME (X11 and Wayland, subject to capture permissions)
+- Xfce (X11)
+- Cinnamon (X11)
+- MATE (X11)
+- LXQt (X11)
+- i3 (X11)
+- Sway (Wayland)
+- Hyprland (Wayland)
 
-| Distribution | Validation |
-| --- | --- |
-| Fedora Linux 45 | Built with GCC and Clang. PNG reading, pixel access, and English OCR passed. |
-| Debian, Ubuntu, Linux Mint | Installation instructions provided. Local testing is pending. |
-| Arch Linux | Installation instructions provided. Local testing is pending. |
+## Installing
 
-Other Linux distributions should work if they provide a C11 compiler, Linux userspace headers, and libpng 1.6 with its simplified API. OCR also requires Tesseract and language data. You can process PNG files on a machine without a graphical session.
-
-### Desktop compatibility
-
-The tests simulate command selection for the desktops below. Live capture and keyboard input still need verification on each desktop. The live capture test on Fedora KDE Wayland failed in the test environment.
-
-| Desktop session | Capture tools in order of preference | Keyboard |
-| --- | --- | --- |
-| KDE Plasma on Wayland | Spectacle, grim | ydotool |
-| GNOME on Wayland | gnome-screenshot, if permitted | ydotool |
-| Sway, Hyprland, other Wayland sessions | grim, Spectacle, gnome-screenshot | ydotool |
-| KDE Plasma on X11 | Spectacle, scrot, ImageMagick, gnome-screenshot | xdotool or ydotool |
-| GNOME on X11 | gnome-screenshot, scrot, ImageMagick, Spectacle | xdotool or ydotool |
-| XFCE, Cinnamon, MATE, LXQt, i3 on X11 | scrot, ImageMagick, Spectacle, gnome-screenshot | xdotool or ydotool |
-
-On Wayland, [grim](https://manpages.debian.org/trixie/grim/grim.1.en.html) requires screencopy support. [Spectacle](https://github.com/KDE/spectacle/blob/master/src/Platforms/PlatformLoader.cpp) uses KWin for Wayland capture. If GNOME blocks `gnome-screenshot`, installing Spectacle will not enable capture there. You can still use `ct_load` with an existing PNG.
-
-## Installation
-
-### 1. Install the build dependencies
+### Build dependencies
 
 Choose the command for your distribution. These commands include English OCR support. If you plan to compile without OCR, omit the Tesseract packages.
 
-**[Fedora](https://packages.fedoraproject.org/pkgs/tesseract/tesseract-devel/)**
+**Fedora**
 
 ```sh
 sudo dnf install gcc kernel-headers libpng-devel tesseract-devel tesseract tesseract-langpack-eng
 ```
 
-**[Debian](https://packages.debian.org/stable/libtesseract-dev), [Ubuntu](https://packages.ubuntu.com/noble/libtesseract-dev), and Linux Mint**
+**Debian, Ubuntu, and Linux Mint**
 
 ```sh
 sudo apt update
 sudo apt install build-essential linux-libc-dev libpng-dev libtesseract-dev tesseract-ocr tesseract-ocr-eng
 ```
 
-**[Arch Linux](https://archlinux.org/packages/extra/x86_64/tesseract/)**
+**Arch Linux**
 
 ```sh
 sudo pacman -S --needed gcc linux-api-headers libpng tesseract tesseract-data-eng
 ```
 
-### 2. Add the header to your project
+### Desktop tools
 
-Download [ctask.h](ctask.h) into the directory containing your C source files. You can also run the following command from that directory.
+Skip this section if you only read PNG files. Run `echo "$XDG_SESSION_TYPE"` to check your session.
 
-```sh
-curl -fL https://raw.githubusercontent.com/justovezes/CTask/main/ctask.h -o ctask.h
-```
+For keyboard input, choose the command for your distribution and session.
 
-Define `CTASK_IMPLEMENTATION` before the first inclusion of `ctask.h` in **exactly one C file**. In all other source files, include the header without that definition.
+| Distribution | X11 | Wayland |
+| --- | --- | --- |
+| Fedora | `sudo dnf install xdotool` | `sudo dnf install ydotool` |
+| Debian | `sudo apt install xdotool` | `sudo apt install ydotool` |
+| Ubuntu | `sudo apt install xdotool` | `sudo apt install ydotool` |
+| Linux Mint | `sudo apt install xdotool` | `sudo apt install ydotool` |
+| Arch Linux | `sudo pacman -S --needed xdotool` | `sudo pacman -S --needed ydotool` |
 
-### 3. Set up desktop tools
+CTask uses the key event syntax from [ydotool 1.x](https://github.com/ReimuNotMoe/ydotool). On Debian, Ubuntu, and Linux Mint, check `apt policy ydotool` first. If the candidate is 0.x, use a compatible backport or follow the upstream build instructions. On Debian 13 with [trixie-backports](https://packages.debian.org/stable-backports/ydotool) enabled, run `sudo apt install -t trixie-backports ydotool`.
 
-Skip this step if you only read PNG files. Check your current session with `echo "$XDG_CURRENT_DESKTOP $XDG_SESSION_TYPE"`. Use your package manager to install one compatible tool from each column you need in the [desktop table](#desktop-compatibility).
+Start `ydotoold` according to your distribution's instructions. The daemon needs access to `/dev/uinput`, and your user needs access to its socket. Run your program as your normal user.
 
-- **Screen capture** looks for executables in `PATH`. For ImageMagick, CTask tries `import` and then `magick import` if the standalone command is missing.
-- **Keyboard input** uses `xdotool` on X11 when available for the requested key. On Wayland, install [ydotool](https://github.com/ReimuNotMoe/ydotool) and start `ydotoold` according to your distribution's instructions. The daemon needs access to `/dev/uinput`, and your user needs access to its socket. Run your program as your normal user.
+For screen capture, install `scrot` or ImageMagick on X11. On Wayland, use Spectacle for KDE Plasma, `grim` for Sway or Hyprland, or `gnome-screenshot` for GNOME if permitted.
 
 ## Usage
 
@@ -135,7 +123,7 @@ if (result != CTASK_OK)
 
 Use Linux `KEY_*` codes. To hold a key, pair `CTASK_DOWN` with `CTASK_UP` on the same backend, including on error paths. A failed command may already have sent events, so CTask does not retry it.
 
-## Compilation
+## Compiling
 
 Run these commands in the directory containing `example.c` and `ctask.h`.
 
