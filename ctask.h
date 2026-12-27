@@ -1,4 +1,4 @@
-/* CTask v0.2.0
+/* CTask v0.1.0
 MIT License
 
 Copyright (c) 2026 Justo Vezes
@@ -25,7 +25,7 @@ SOFTWARE.
 #define CTASK_H
 // Define CTASK_IMPLEMENTATION in one C file. Build with -std=gnu11 -lpng
 // and -ltesseract (or define CTASK_NO_OCR everywhere to omit Tesseract).
-#define CTASK_VERSION "0.2.0"
+#define CTASK_VERSION "0.1.0"
 #include <linux/input-event-codes.h>
 #include <stddef.h>
 
