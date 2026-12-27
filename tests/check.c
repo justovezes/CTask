@@ -8,8 +8,27 @@
 #include <stdlib.h>
 #include <string.h>
 
-int main(void) {
+int main(int argc, char **argv) {
   ct_frame f = {0};
+  // Refuse to invoke any real desktop tools, even if run manually.
+  assert(getenv("CTASK_MOCK_DIR") &&
+         !strcmp(getenv("PATH"), getenv("CTASK_MOCK_DIR")));
+  if (argc == 2) {
+    ct_status s = ct_capture(&f, CTASK_SCREEN_AUTO);
+    if (!strcmp(argv[1], "missing"))
+      assert(s == CTASK_MISSING);
+    else if (!strcmp(argv[1], "failed"))
+      assert(s == CTASK_FAILED);
+    else
+      assert(s == CTASK_OK && f.width == 420 && f.height == 120);
+    ct_clear(&f);
+    ct_status k = ct_key(CTASK_INPUT_AUTO, KEY_A, CTASK_TAP);
+    if (!strcmp(argv[1], "keyfail"))
+      assert(k == CTASK_FAILED);
+    else
+      assert(k == CTASK_OK);
+    return 0;
+  }
   ct_pixel p;
   assert(ct_get_pixel(&f, 0, 0, &p) == CTASK_INVALID);
   assert(ct_load(&f, "sample.png") == CTASK_OK);
@@ -32,9 +51,6 @@ int main(void) {
   ct_free_text(text);
   ct_ocr_close(o);
 #endif
-  // Refuse to invoke any real desktop tools, even if run manually.
-  assert(getenv("CTASK_MOCK_DIR") &&
-         !strcmp(getenv("PATH"), getenv("CTASK_MOCK_DIR")));
   assert(ct_capture(&f, CTASK_SCREEN_AUTO) == CTASK_OK);
   assert(ct_capture(&f, CTASK_GNOME) == CTASK_MISSING);
   assert(ct_capture(&f, CTASK_IMPORT) == CTASK_TIMEOUT);

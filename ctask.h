@@ -1,4 +1,4 @@
-/* CTask v0.1.0
+/* CTask v0.2.0
 MIT License
 
 Copyright (c) 2026 Justo Vezes
@@ -25,7 +25,7 @@ SOFTWARE.
 #define CTASK_H
 // Define CTASK_IMPLEMENTATION in one C file. Build with -std=gnu11 -lpng
 // and -ltesseract (or define CTASK_NO_OCR everywhere to omit Tesseract).
-#define CTASK_VERSION "0.1.0"
+#define CTASK_VERSION "0.2.0"
 #include <linux/input-event-codes.h>
 #include <stddef.h>
 
@@ -91,6 +91,7 @@ void ct_free_text(char *text);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -202,12 +203,77 @@ static ct_status ct_run(char *const argv[]) {
     ct_pause();
   }
 }
+static const char *ct_env(const char *name) {
+  const char *value = getenv(name);
+  return value ? value : "";
+}
+
+// XDG_CURRENT_DESKTOP is a colon-separated list. Session names can also
+// be paths such as /usr/share/wayland-sessions/plasma.desktop.
+static int ct_desktop_is(const char *list, const char *name) {
+  size_t n = strlen(name);
+  while (*list) {
+    size_t len = strcspn(list, ":");
+    const char *base = list;
+    for (size_t i = 0; i < len; i++)
+      if (list[i] == '/')
+        base = list + i + 1;
+    size_t size = (size_t)(list + len - base);
+    if (size >= n && !strncasecmp(base, name, n) &&
+        (size == n || base[n] == '-' || base[n] == '.'))
+      return 1;
+    if (!list[len])
+      break;
+    list += len + 1;
+  }
+  return 0;
+}
+
+static const char *ct_desktop(void) {
+  const char *desktop = ct_env("XDG_CURRENT_DESKTOP");
+  if (!*desktop)
+    desktop = ct_env("XDG_SESSION_DESKTOP");
+  if (!*desktop)
+    desktop = ct_env("DESKTOP_SESSION");
+  return desktop;
+}
+
 static int ct_wayland(void) {
-  const char *session = getenv("XDG_SESSION_TYPE");
-  if (session && !strcmp(session, "x11"))
+  const char *session = ct_env("XDG_SESSION_TYPE");
+  if (!strcasecmp(session, "x11"))
     return 0;
-  const char *display = getenv("WAYLAND_DISPLAY");
-  return (display && *display) || (session && !strcmp(session, "wayland"));
+  if (!strcasecmp(session, "wayland"))
+    return 1;
+  // XWayland also sets DISPLAY. Do not mistake it for a full X11 session.
+  if (*ct_env("WAYLAND_DISPLAY") || *ct_env("WAYLAND_SOCKET") ||
+      *ct_env("SWAYSOCK") || *ct_env("HYPRLAND_INSTANCE_SIGNATURE"))
+    return 1;
+  const char *name = ct_desktop();
+  return strstr(ct_env("DESKTOP_SESSION"), "/wayland-sessions/") != NULL ||
+         ct_desktop_is(name, "sway") || ct_desktop_is(name, "hyprland") ||
+         ct_desktop_is(name, "plasmawayland");
+}
+
+static const ct_screen *ct_capture_order(void) {
+  static const ct_screen plasma_wl[] = {CTASK_SPECTACLE, CTASK_GRIM, 0};
+  static const ct_screen gnome_wl[] = {CTASK_GNOME, 0};
+  static const ct_screen wl[] = {CTASK_GRIM, CTASK_SPECTACLE, CTASK_GNOME, 0};
+  static const ct_screen plasma_x[] = {CTASK_SPECTACLE, CTASK_SCROT,
+                                       CTASK_IMPORT, CTASK_GNOME, 0};
+  static const ct_screen gnome_x[] = {CTASK_GNOME, CTASK_SCROT, CTASK_IMPORT,
+                                      CTASK_SPECTACLE, 0};
+  // XFCE, Cinnamon, MATE, LXQt and i3 share the X11 root-window path.
+  static const ct_screen x[] = {CTASK_SCROT, CTASK_IMPORT, CTASK_SPECTACLE,
+                                CTASK_GNOME, 0};
+  int wayland = ct_wayland();
+  const char *desktop = ct_desktop();
+  if (ct_desktop_is(desktop, "KDE") || ct_desktop_is(desktop, "plasma") ||
+      ct_desktop_is(desktop, "plasmawayland"))
+    return wayland ? plasma_wl : plasma_x;
+  if (ct_desktop_is(desktop, "GNOME"))
+    return wayland ? gnome_wl : gnome_x;
+  // Sway and Hyprland support grim. Try it first on unknown compositors too.
+  return wayland ? wl : x;
 }
 static ct_status ct_shot(ct_frame *f, ct_screen b) {
   char dir[] = "/tmp/ctask-XXXXXX";
@@ -223,6 +289,11 @@ static ct_status ct_shot(ct_frame *f, ct_screen b) {
                          [CTASK_SCROT] = {"scrot", path},
                          [CTASK_IMPORT] = {"import", "-window", "root", path}};
   ct_status s = ct_run(commands[b]);
+  if (s == CTASK_MISSING && b == CTASK_IMPORT) {
+    // ImageMagick 7 may only install the unified magick executable.
+    char *args[] = {"magick", "import", "-window", "root", path, NULL};
+    s = ct_run(args);
+  }
   if (!s) {
     // Spectacle can exit before the PNG is completely written.
     for (int i = 0;; i++) {
@@ -241,24 +312,9 @@ ct_status ct_capture(ct_frame *f, ct_screen backend) {
     return CTASK_INVALID;
   if (backend)
     return ct_shot(f, backend);
-  ct_screen order[] = {CTASK_SCROT, CTASK_IMPORT, CTASK_SPECTACLE, CTASK_GNOME};
-  size_t count = 4;
-  if (ct_wayland()) {
-    const char *desktop = getenv("XDG_CURRENT_DESKTOP");
-    order[0] = CTASK_GRIM;
-    order[1] = CTASK_SPECTACLE;
-    order[2] = CTASK_GNOME;
-    count = 3;
-    if (desktop && strstr(desktop, "KDE")) {
-      order[0] = CTASK_SPECTACLE;
-      order[1] = CTASK_GRIM;
-    } else if (desktop && strstr(desktop, "GNOME")) {
-      order[0] = CTASK_GNOME;
-      order[2] = CTASK_GRIM;
-    }
-  }
+  const ct_screen *order = ct_capture_order();
   ct_status last = CTASK_MISSING;
-  for (size_t i = 0; i < count; i++) {
+  for (size_t i = 0; order[i]; i++) {
     ct_status s = ct_shot(f, order[i]);
     if (s == CTASK_FAILED || s == CTASK_IMAGE)
       last = s;

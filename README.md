@@ -47,16 +47,22 @@ Use os headers de desenvolvimento do Linux, libpng 1.6 com API simplificada e Te
 
 ## Captura e teclado
 
-Escolha ferramentas disponíveis no seu ambiente. A seleção automática consulta `XDG_SESSION_TYPE`, `WAYLAND_DISPLAY`, `XDG_CURRENT_DESKTOP` e os executáveis no `PATH`.
+Use `CTASK_SCREEN_AUTO` e `CTASK_INPUT_AUTO`. Instale **uma ferramenta de captura compatível e uma de teclado** na sessão em que seu programa vai rodar. Se você só abre PNGs, nenhuma delas é necessária. Para consultar sua sessão, execute `echo "$XDG_CURRENT_DESKTOP $XDG_SESSION_TYPE"`.
 
-| Sessão | Captura em ordem de tentativa | Teclado |
+| Ambiente | Captura, em ordem de tentativa | Teclado |
 | --- | --- | --- |
-| X11 | scrot, import (ImageMagick), Spectacle, gnome-screenshot | xdotool ou ydotool |
-| Wayland com KDE | Spectacle, grim, gnome-screenshot | ydotool |
-| Wayland com GNOME | gnome-screenshot, Spectacle, grim | ydotool |
-| Outros Wayland | grim, Spectacle, gnome-screenshot | ydotool |
+| KDE Plasma em Wayland | Spectacle, grim | ydotool |
+| GNOME em Wayland | gnome-screenshot, se permitido | ydotool |
+| Sway, Hyprland e outros Wayland | grim, Spectacle, gnome-screenshot | ydotool |
+| KDE Plasma em X11 | Spectacle, scrot, ImageMagick, gnome-screenshot | xdotool ou ydotool |
+| GNOME em X11 | gnome-screenshot, scrot, ImageMagick, Spectacle | xdotool ou ydotool |
+| XFCE, Cinnamon, MATE, LXQt, i3 e outros X11 | scrot, ImageMagick, Spectacle, gnome-screenshot | xdotool ou ydotool |
 
-A compatibilidade depende do compositor e das permissões. [grim](https://manpages.debian.org/trixie/grim/grim.1.en.html) requer suporte a screencopy. Alguns ambientes, especialmente GNOME Wayland, podem bloquear todas essas ferramentas. A v0.1.0 não implementa o portal de captura. Nesses casos, forneça um PNG autorizado com `ct_load`. Para escolher um programa específico, passe `CTASK_GRIM`, `CTASK_SPECTACLE`, `CTASK_GNOME`, `CTASK_SCROT` ou `CTASK_IMPORT`.
+A CTask procura executáveis no `PATH`. Para ImageMagick tenta `import` e, se ausente, `magick import`. Para fixar uma ferramenta de captura use `CTASK_GRIM`, `CTASK_SPECTACLE`, `CTASK_GNOME`, `CTASK_SCROT` ou `CTASK_IMPORT`. A seleção automática considera o tipo de sessão, as variáveis de Wayland e o nome do desktop, inclusive nomes compostos como `ubuntu:GNOME`.
+
+**Limites do Wayland.** [grim](https://manpages.debian.org/trixie/grim/grim.1.en.html) precisa do protocolo screencopy. O [Spectacle](https://github.com/KDE/spectacle/blob/master/src/Platforms/PlatformLoader.cpp) usa KWin em Wayland e pode usar XCB em X11 quando compilado com esse suporte. Instalá-lo em GNOME Wayland não resolve uma restrição do Mutter. Se `gnome-screenshot` estiver indisponível ou bloqueado nessa sessão, use `ct_load` com um PNG autorizado. A CTask não se conecta diretamente ao D-Bus. Os utilitários podem usar os serviços do desktop internamente.
+
+**Diagnóstico.** `CTASK_MISSING` indica que a ferramenta não foi encontrada. `CTASK_FAILED` indica que o comando falhou. Confira as mensagens do executável no terminal e, no caso de ydotool, verifique se o daemon está acessível. Depois de um timeout a biblioteca interrompe as tentativas.
 
 Para pressionar e soltar Enter na janela em foco, use a chamada abaixo. Verifique o foco antes de executar.
 
@@ -79,4 +85,4 @@ Reutilize uma captura para várias leituras e uma instância de OCR por fluxo de
 
 ## Testes
 
-Execute `./tests/check.sh` ou `CC=clang ./tests/check.sh`. A suíte precisa de ImageMagick, fontconfig, uma fonte sans e do modelo inglês do Tesseract. Ela cria um PNG temporário, executa OCR real e simula os comandos de captura e teclado em um PATH isolado. Não interage com sua área de trabalho.
+Execute `./tests/check.sh` ou `CC=clang ./tests/check.sh`. A suíte precisa de ImageMagick, fontconfig, uma fonte sans e do modelo inglês do Tesseract. Ela cria um PNG temporário, executa OCR real e simula os comandos de captura e teclado em um PATH isolado. A suíte verifica os nove ambientes da tabela, as alternativas quando um comando falta ou falha e a ausência de repetição após falha de teclado. Não interage com sua área de trabalho. Os testes simulados verificam a escolha e os argumentos dos comandos. A captura e o teclado reais dependem de validação em cada sessão.

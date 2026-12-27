@@ -38,3 +38,61 @@ ydotool key 28:0
 xdotool key 38
 EXPECTED
 done
+
+# Exercise the public API with an isolated PATH and verify the actual argv.
+cat > mocks/backend <<'SH'
+#!/bin/sh
+set -eu
+name=${0##*/}
+echo "$name" >>log
+if [ "$name" = "$FAIL" ]; then exit 1; fi
+case "$name" in
+  grim|scrot) test "$#" = 1 ;;
+  spectacle) test "$1 $2 $3 $4 $5" = "--new-instance --background --nonotify --fullscreen --output"; shift 5 ;;
+  gnome-screenshot) test "$1" = -f; shift ;;
+  magick) test "$1" = import; shift; test "$1 $2" = "-window root"; shift 2 ;;
+  import) test "$1 $2" = "-window root"; shift 2 ;;
+  xdotool) test "$*" = "key 38"; exit ;;
+  ydotool) test "$*" = "key 30:1 30:0"; exit ;;
+  *) exit 1 ;;
+esac
+/bin/cp sample.png "$1"
+SH
+ln -s backend mocks/gnome-screenshot
+ln -s backend mocks/magick
+unset SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE WAYLAND_SOCKET WAYLAND_DISPLAY XDG_SESSION_DESKTOP DESKTOP_SESSION
+scenario() {
+  : >log
+  XDG_SESSION_TYPE="$1" XDG_CURRENT_DESKTOP="$2" FAIL="${4:-}" \
+    PATH="$PWD/mocks" CTASK_MOCK_DIR="$PWD/mocks" ./check "${5:-ok}"
+  actual=$(paste -sd ' ' log)
+  if [ "$actual" != "$3" ]; then
+    echo "$1 $2 expected '$3', got '$actual'" >&2
+    exit 1
+  fi
+}
+for desktop in XFCE X-Cinnamon MATE LXQt i3; do
+  scenario x11 "$desktop" "scrot xdotool"
+done
+scenario X11 KDE "spectacle xdotool"
+scenario x11 GNOME "gnome-screenshot xdotool"
+scenario wayland KDE "spectacle ydotool"
+scenario wayland ubuntu:GNOME "gnome-screenshot ydotool"
+scenario wayland gnome-classic "gnome-screenshot ydotool" gnome-screenshot failed
+scenario wayland Hyprland "grim ydotool"
+scenario wayland sway "grim ydotool"
+DISPLAY=:99 scenario '' sway "grim ydotool"
+WAYLAND_DISPLAY=wayland-1 DISPLAY=:99 scenario '' unknown "grim ydotool"
+XDG_SESSION_DESKTOP=plasma scenario Wayland '' "spectacle ydotool"
+DESKTOP_SESSION=/usr/share/wayland-sessions/plasma.desktop scenario '' '' "spectacle ydotool"
+scenario x11 i3 "scrot import xdotool" scrot
+scenario x11 i3 "scrot xdotool" xdotool keyfail
+unlink mocks/import
+scenario x11 XFCE "scrot magick xdotool" scrot
+unlink mocks/scrot
+unlink mocks/magick
+unlink mocks/gnome-screenshot
+unlink mocks/xdotool
+scenario x11 GNOME "spectacle ydotool"
+scenario wayland GNOME "ydotool" '' missing
+echo "Desktop routing OK"
