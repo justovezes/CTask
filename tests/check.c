@@ -1,15 +1,27 @@
 #ifdef NDEBUG
 #error Tests require assertions
 #endif
-#include "../ctask.h"
+#include "../CtaskAPI/ctask.h"
 #include <assert.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+static int cancelled(void *data) {
+  int *counter = data;
+  return ++*counter > 1;
+}
+
 int main(int argc, char **argv) {
   ct_frame f = {0};
+  int stop = 1;
+  assert(ct_delay(10, cancelled, &stop) == CTASK_CANCELLED);
+  assert(ct_key_combo(CTASK_INPUT_AUTO, KEY_A, NULL, 1, 0, NULL, NULL) == CTASK_INVALID);
+  ct_sample path[] = {{0, 2, 3}, {20, 5, 6}};
+  assert(ct_mouse_path(CTASK_INPUT_AUTO, path, 2, 1, 20, cancelled, &stop) == CTASK_CANCELLED);
+  path[1].at = -1;
+  assert(ct_mouse_path(CTASK_INPUT_AUTO, path, 2, 1, 20, NULL, NULL) == CTASK_INVALID);
   // Refuse to invoke any real desktop tools, even if run manually.
   assert(getenv("CTASK_MOCK_DIR") &&
          !strcmp(getenv("PATH"), getenv("CTASK_MOCK_DIR")));
@@ -29,6 +41,15 @@ int main(int argc, char **argv) {
       assert(k == CTASK_OK);
     return 0;
   }
+  ct_pixel red = {255,0,0,255}, near = {230,25,0,128}, far = {0,255,255,0};
+  assert(ct_color_matches(red, red, 0));
+  assert(!ct_color_matches(red, near, 0));
+  assert(ct_color_matches(red, near, 10));
+  assert(!ct_color_matches(red, near, 9));
+  assert(!ct_color_matches(red, far, 99.99));
+  assert(ct_color_matches(red, far, 100));
+  assert(!ct_color_matches(red, red, -1));
+  assert(!ct_color_matches(red, red, 101));
   ct_pixel p;
   assert(ct_get_pixel(&f, 0, 0, &p) == CTASK_INVALID);
   assert(ct_load(&f, "sample.png") == CTASK_OK);
@@ -63,6 +84,31 @@ int main(int argc, char **argv) {
   assert(setenv("XDG_SESSION_TYPE", "x11", 1) == 0);
   assert(ct_capture(&f, CTASK_SCROT) == CTASK_OK);
   assert(ct_key(CTASK_INPUT_AUTO, KEY_A, CTASK_TAP) == CTASK_OK);
+  assert(ct_type_text(CTASK_INPUT_AUTO, NULL) == CTASK_INVALID);
+  assert(ct_type_text(CTASK_INPUT_AUTO, "") == CTASK_OK);
+  assert(ct_type_text(CTASK_YDOTOOL, "um texto com ç") == CTASK_UNSUPPORTED_TEXT);
+  assert(ct_type_text(CTASK_INPUT_AUTO, "Olá!\n--abc $() \\n fim") == CTASK_OK);
+  assert(ct_type_text(CTASK_YDOTOOL, "--help\n\t\\n") == CTASK_OK);
+  assert(ct_move_mouse(CTASK_XDOTOOL, 0, 0, -1, 1, 10) == CTASK_INVALID);
+  assert(ct_move_mouse(CTASK_XDOTOOL, 0, 0, 1, 1, -1) == CTASK_INVALID);
+  assert(ct_move_mouse(CTASK_INPUT_AUTO, 1, 2, 100, 200, 0) == CTASK_OK);
+  assert(ct_move_mouse(CTASK_INPUT_AUTO, 99, 98, 10, 20, 1) == CTASK_OK);
+  assert(setenv("XDG_SESSION_TYPE", "wayland", 1) == 0);
+  assert(ct_move_mouse(CTASK_INPUT_AUTO, 40, 50, 10, 20, 1) == CTASK_OK);
+  int calls = 0;
+  assert(ct_move_mouse_interruptible(CTASK_INPUT_AUTO, 4, 5, 1, 2, 30000,
+                                      cancelled, &calls) == CTASK_CANCELLED);
+  calls = 0;
+  assert(ct_type_text_interruptible(CTASK_INPUT_AUTO,"0123456789abcdefEXTRA",
+                                    cancelled,&calls) == CTASK_CANCELLED);
+  assert(ct_paste_text(CTASK_INPUT_AUTO, "ação") == CTASK_OK);
+  assert(ct_mouse_button(CTASK_INPUT_AUTO, KEY_A, CTASK_TAP) == CTASK_INVALID);
+  assert(ct_mouse_button(CTASK_INPUT_AUTO, BTN_RIGHT, CTASK_TAP) == CTASK_OK);
+  assert(ct_mouse_button(CTASK_XDOTOOL, BTN_MIDDLE, CTASK_TAP) == CTASK_OK);
+  assert(ct_mouse_button(CTASK_XDOTOOL, BTN_RIGHT, CTASK_DOWN) == CTASK_OK);
+  assert(ct_mouse_button(CTASK_XDOTOOL, BTN_RIGHT, CTASK_UP) == CTASK_OK);
+  assert(ct_drag_mouse(CTASK_INPUT_AUTO, BTN_LEFT, 90, 20, 45, 40, 0)==CTASK_OK);
+  assert(ct_drag_mouse(CTASK_INPUT_AUTO, 0, 90, 20, 45, 40, 0)==CTASK_INVALID);
   ct_clear(&f);
   ct_clear(&f);
   puts("OK");
