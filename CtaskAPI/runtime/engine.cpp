@@ -123,7 +123,7 @@ QString errorMessage(ct_status s) {
   case CTASK_POSITION:
     return "Cannot confirm pointer position. Check monitors and input service.";
   case CTASK_UNSUPPORTED_TEXT:
-    return "Direct typing supports ASCII only here. Use Paste with Ctrl+V for accents.";
+    return "Unsupported character for this layout. Try Paste if the target accepts Ctrl+V.";
   case CTASK_CANCELLED:
     return "Operation canceled.";
   case CTASK_BOUNDS:
@@ -196,7 +196,7 @@ QString Step::detail() const {
   case TypeText:
     return QString("%1 · %2 characters")
         .arg(paste ? "Paste" : "Type")
-        .arg(content.size());
+        .arg(content.size()) + (paste ? QString() : QString(" · %1 ms/char").arg(typeDelayMs));
   case MouseButton:
     return mouseButtons().at(button) + " · " + buttonModes().at(buttonMode) +
            (buttonMode == HoldButton ? QString(" · %1 ms").arg(ms) : QString());
@@ -295,6 +295,8 @@ QString Step::problem() const {
     }
   }
   if (kind == TypeText) {
+    if (!paste && (typeDelayMs < 0 || typeDelayMs > 600000))
+      return "Invalid typing interval.";
     if (content.isEmpty())
       return "Enter text to type.";
     if (content.toUtf8().size() > 4096)
@@ -413,6 +415,8 @@ QByteArray Sequence::encode() const {
     if (s.kind == TypeText) {
       o["content"] = s.content;
       o["paste"] = s.paste;
+      if (!s.paste)
+        o["typeDelayMs"] = s.typeDelayMs;
     }
     if (s.kind == MousePath) {
       QJsonArray samples;
@@ -552,6 +556,11 @@ bool Sequence::decode(const QByteArray &data) {
         return false;
       s.content = o["content"].toString();
       s.paste = o["paste"].toBool();
+      if (o.contains("typeDelayMs")) {
+        s.typeDelayMs = o["typeDelayMs"].toInt(-1);
+        if (s.typeDelayMs < 0 || s.typeDelayMs > 600000)
+          return false;
+      }
       if (s.content.contains(QChar::Null) || s.content.toUtf8().size() > 4096)
         return false;
     }
@@ -841,9 +850,9 @@ void Runner::run() {
           } else {
             QByteArray text = s.content.toUtf8();
             status = s.paste ? ct_paste_text(CTASK_INPUT_AUTO, text.constData())
-                             : ct_type_text_interruptible(CTASK_INPUT_AUTO,
-                                                          text.constData(),
-                                                          cancelled, this);
+                             : ct_type_text_with_delay_interruptible(
+                                   CTASK_INPUT_AUTO, text.constData(),
+                                   s.typeDelayMs, cancelled, this);
           }
           if (status == CTASK_CANCELLED)
             return;

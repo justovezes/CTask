@@ -41,6 +41,31 @@ int main(void) {
 
   f = fopen("device", "w+");
   assert(f);
+  assert(setenv("CTASK_LAYOUT", "br", 1) == 0);
+  int checks = 0;
+  assert(ct_type_text_with_delay(CTASK_UINPUT, "a", -1) == CTASK_INVALID);
+  assert(ct_type_text_with_delay_interruptible(CTASK_UINPUT, "ab", 500,
+                                               cancel, &checks) == CTASK_CANCELLED);
+  assert(ct_type_text(CTASK_UINPUT, "aé") == CTASK_UNSUPPORTED_TEXT);
+  assert(ct_type_text(CTASK_UINPUT, ":/ç;") == CTASK_OK);
+  ct_input_close();
+  key(f, KEY_A, 1);
+  key(f, KEY_A, 0);
+  key(f, KEY_LEFTSHIFT, 1);
+  key(f, KEY_SLASH, 1);
+  key(f, KEY_SLASH, 0);
+  key(f, KEY_LEFTSHIFT, 0);
+  key(f, KEY_RO, 1);
+  key(f, KEY_RO, 0);
+  key(f, KEY_SEMICOLON, 1);
+  key(f, KEY_SEMICOLON, 0);
+  key(f, KEY_SLASH, 1);
+  key(f, KEY_SLASH, 0);
+  assert(getc(f) == EOF);
+  fclose(f);
+
+  f = fopen("device", "w+");
+  assert(f);
   assert(ct_uinput_size(0, 10) == CTASK_INVALID);
   assert(ct_uinput_size(1024, 512) == CTASK_OK);
   assert(ct_move_to(CTASK_INPUT_AUTO, 1024, 0, 0) == CTASK_BOUNDS);

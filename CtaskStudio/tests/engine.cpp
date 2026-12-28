@@ -223,6 +223,7 @@ int main(int argc, char **argv) {
   QObject::disconnect(track);
   VERIFY(visited.contains(4) && visited.contains(10) && !visited.contains(12));
   Step typing{TypeText}, move{MoveMouse};
+  typing.typeDelayMs = 0;
   typing.content = "--test 123";
   move.ms = 90;
 

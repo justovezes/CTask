@@ -90,7 +90,7 @@ int main(int argc, char **argv) {
 ctask run FILE | keys | capture FILE | record FILE [simple|precision|path [F8 [INTERVAL_MS [--no-pauses]]]]
 movemouse Y X MS | moveby DY DX MS | dragmouse Y X Y X MS BUTTON | mousepath absolute|relative MS TIME Y X ...
 click BUTTON | hold BUTTON MS | mousedown BUTTON | mouseup BUTTON | scroll DIRECTION
-key NAME [--hold MS] [--with MOD]... | keydown NAME | keyup NAME | type TEXT | paste TEXT | delay MS
+key NAME [--hold MS] [--with MOD]... | keydown NAME | keyup NAME | type TEXT [--delay MS] | paste TEXT | delay MS
 pixel Y X [--compare RGB PCT VAR] | waitcolor Y X RGB PCT SEC | ifcolor Y X RGB PCT [--not]
 ocr Y X H W LANG | waittext Y X H W LANG TEXT SEC | iftext Y X H W LANG TEXT [--not]
 set VAR VALUE | add VAR VALUE | ifnumber VAR OP VALUE | repeat N | break | finish | folder NAME | else | end

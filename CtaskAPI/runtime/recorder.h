@@ -54,6 +54,7 @@ public:
   bool canAuthorize() const {
     return denied && !authorized && !recording.pathOnly;
   }
+  static bool hasPolkitReader();
   void requestAuthorization();
 signals:
   void ready();

@@ -43,3 +43,11 @@ chmod +x "$tmp/libinput"
 ln -s "$(command -v stdbuf)" "$tmp/stdbuf"
 QT_QPA_PLATFORM=offscreen PATH="$tmp" "$cli" record "$tmp/record.json"
 "$cli" --dry-run run "$tmp/record.json" | grep F2
+reject type hello --delay -1
+reject type hello --delay 600001
+reject paste hello --delay 10
+"$cli" --dry-run type hello | grep '45 ms/char'
+"$cli" --save "$tmp/typing.json" type hello --delay 17 --then type world --delay 0
+"$cli" --dry-run run "$tmp/typing.json" >"$tmp/typing.out"
+grep '17 ms/char' "$tmp/typing.out"
+grep '0 ms/char' "$tmp/typing.out"

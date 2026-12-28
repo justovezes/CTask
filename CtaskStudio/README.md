@@ -38,11 +38,23 @@ No modo **Simples**, pressionar e soltar o botão no mesmo ponto em até 300 ms 
 
 O modo **Precisão** mantém os eventos separados. O modo Simples também mantém eventos separados quando necessário para preservar sobreposições. Por exemplo, um arrasto em precisão pode produzir **Botão do mouse → Pressionar e manter**, **Percorrer trajeto** e **Botão do mouse → Soltar**. Se a gravação acabar com algo pressionado, o Studio acrescenta as solturas necessárias. Cada sessão dura até cinco minutos. Cada macro admite até 300 mil pontos de trajetória no total.
 
+### Intervalo de digitação
+
+Na etapa **Type text**, selecione **Type using keyboard** e ajuste **Interval between characters** de 0 a 600000 ms. O padrão é 45 ms, inclusive em macros antigas sem intervalo definido. Use 0 para desativar a pausa. A opção **Paste with Ctrl+V** ignora o intervalo.
+
 ### Quando o Linux nega acesso ao libinput
 
 Na gravação geral, escolha **Autorizar esta gravação** se o Studio informar que o acesso foi negado. Confirme a solicitação na janela do Polkit. A autenticação é feita pelo sistema. O Studio não recebe sua senha.
 
-O pedido mostra `/usr/bin/timeout`. Esse comando limita a duração do processo que executa o leitor de eventos do libinput com identificação de teclas. A comunicação usa `socat` e termina ao parar a gravação ou fechar o Studio. A gravação dura até cinco minutos. O editor continua com as permissões normais do usuário. Nenhum grupo de usuários ou regra do sistema é alterado.
+Por padrão, o pedido mostra `/usr/bin/timeout` e vale para uma gravação. Para permitir que o Polkit reutilize a autenticação por um período curto, instale o componente opcional após compilar o Studio. Execute na raiz do projeto com a pasta de compilação `build`.
+
+```sh
+sudo cmake --install build --component studio-polkit
+```
+
+O componente instala `/usr/libexec/ctask-studio-reader` e `/usr/share/polkit-1/actions/org.ctask.studio.record.policy`. O Studio detecta esses arquivos ao solicitar acesso. A ação `org.ctask.studio.record` usa `auth_admin_keep` na sessão ativa. O Polkit determina a validade. **Outros processos da mesma sessão podem chamar esse leitor durante a autorização temporária.** Para desativar o recurso, remova os dois arquivos instalados.
+
+O Studio continua pedindo sua confirmação para cada gravação. O leitor identifica teclas e usa `socat` para encerrar a comunicação quando você para ou fecha o Studio. Cada gravação dura até cinco minutos. O editor mantém as permissões normais do usuário e o CLI não solicita essa autorização.
 
 Essa opção usa `pkexec`, o agente de autenticação do ambiente gráfico, `timeout`, `socat`, `setpriv`, `stdbuf` e `libinput`. Se preferir, escolha **Gravar só movimento** sem autorizar a leitura de eventos. Para gravar somente um trajeto nas propriedades da etapa, o Studio continua usando a alternativa sem privilégios.
 

@@ -85,10 +85,10 @@ int main(int argc, char **argv) {
   assert(ct_capture(&f, CTASK_SCROT) == CTASK_OK);
   assert(ct_key(CTASK_INPUT_AUTO, KEY_A, CTASK_TAP) == CTASK_OK);
   assert(ct_type_text(CTASK_INPUT_AUTO, NULL) == CTASK_INVALID);
-  assert(ct_type_text(CTASK_INPUT_AUTO, "") == CTASK_OK);
+  assert(ct_type_text_with_delay(CTASK_INPUT_AUTO, "", 0) == CTASK_OK);
   assert(ct_type_text(CTASK_YDOTOOL, "um texto com ç") == CTASK_UNSUPPORTED_TEXT);
-  assert(ct_type_text(CTASK_INPUT_AUTO, "Olá!\n--abc $() \\n fim") == CTASK_OK);
-  assert(ct_type_text(CTASK_YDOTOOL, "--help\n\t\\n") == CTASK_OK);
+  assert(ct_type_text_with_delay(CTASK_INPUT_AUTO, "Olá!\n--abc $() \\n fim", 0) == CTASK_OK);
+  assert(ct_type_text_with_delay(CTASK_YDOTOOL, "--help\n\t\\n", 0) == CTASK_OK);
   assert(ct_move_mouse(CTASK_XDOTOOL, 0, 0, -1, 1, 10) == CTASK_INVALID);
   assert(ct_move_mouse(CTASK_XDOTOOL, 0, 0, 1, 1, -1) == CTASK_INVALID);
   assert(ct_move_mouse(CTASK_INPUT_AUTO, 1, 2, 100, 200, 0) == CTASK_OK);
@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
   assert(ct_move_mouse_interruptible(CTASK_INPUT_AUTO, 4, 5, 1, 2, 30000,
                                       cancelled, &calls) == CTASK_CANCELLED);
   calls = 0;
-  assert(ct_type_text_interruptible(CTASK_INPUT_AUTO,"0123456789abcdefEXTRA",
+  assert(ct_type_text_with_delay_interruptible(CTASK_INPUT_AUTO,"0123456789abcdefEXTRA", 0,
                                     cancelled,&calls) == CTASK_CANCELLED);
   assert(ct_paste_text(CTASK_INPUT_AUTO, "ação") == CTASK_OK);
   assert(ct_mouse_button(CTASK_INPUT_AUTO, KEY_A, CTASK_TAP) == CTASK_INVALID);

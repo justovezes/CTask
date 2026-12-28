@@ -452,7 +452,20 @@ void Recorder::start() {
   source.start("stdbuf", args);
 }
 
-// No shell, user paths, supplied arguments or persistent permission changes.
+static const QString polkitReader = QStringLiteral("/usr/libexec/ctask-studio-reader");
+
+bool Recorder::hasPolkitReader() {
+  const QFileInfo reader(polkitReader);
+  const QFileInfo policy("/usr/share/polkit-1/actions/org.ctask.studio.record.policy");
+  for (const auto &file : {reader, policy}) {
+    if (!file.isFile() || file.isSymLink() || file.ownerId() != 0 ||
+        (file.permissions() & (QFile::WriteGroup | QFile::WriteOther)))
+      return false;
+  }
+  return reader.isExecutable();
+}
+
+// No shell, user paths or supplied arguments.
 // Use the same per-session keyboard choice as the unprivileged reader.
 // Closing stdin terminates the relay. The reader also dies with its parent,
 // and a system timeout bounds the whole process tree independently of Qt.
@@ -462,6 +475,11 @@ void Recorder::requestAuthorization() {
   authorized = true;
   active = true;
   denied = noSeat = keyboard = pointer = false;
+  if (hasPolkitReader()) {
+    limit.start(90000);
+    source.start("/usr/bin/pkexec", {"--disable-internal-agent", polkitReader});
+    return;
+  }
   QString reader = "/usr/libexec/libinput/libinput-debug-events";
   if (!QFileInfo(reader).isExecutable())
     reader = "/usr/bin/libinput";

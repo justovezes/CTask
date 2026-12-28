@@ -97,6 +97,8 @@ struct Arguments {
       s.kind = TypeText;
       s.paste = cmd == "paste";
       s.content = take();
+      if (!s.paste && eat("--delay"))
+        s.typeDelayMs = duration();
     } else if (cmd == "key" || cmd == "keydown" || cmd == "keyup") {
       s.kind = cmd == "key" ? Key : cmd == "keydown" ? KeyDown : KeyUp;
       auto names = keys().keys();

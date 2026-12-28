@@ -647,11 +647,18 @@ void Studio::edit() {
       info->setText(paste ? "Replaces clipboard contents."
                           : "On Wayland, use Paste for accented characters.");
     };
-    select({"Type using keyboard", "Paste with Ctrl+V"}, s.paste,
+    auto method = select({"Type using keyboard", "Paste with Ctrl+V"}, s.paste,
            [&s, updateHint](int n) {
              s.paste = n;
              updateHint(n);
            });
+    field("Interval between characters");
+    auto interval = spin(form, s.typeDelayMs, 0, 600000, " ms",
+                         [&s](int n) { s.typeDelayMs = n; });
+    interval->setAccessibleName("Interval between characters");
+    interval->setEnabled(!s.paste);
+    connect(method, &QComboBox::currentIndexChanged, interval,
+            [interval](int n) { interval->setEnabled(n == 0); });
     field("Text");
     auto input = new QPlainTextEdit(s.content);
     input->setAccessibleName("Text to type");
@@ -1055,7 +1062,9 @@ void Studio::beginRecording(QString trigger, bool timing, bool precise,
           QMessageBox choice(
               QMessageBox::Warning, "Device access",
               reason + (auth
-                            ? "\n\nAuthorize the event reader for this session through Polkit. Linux will show /usr/bin/timeout, which limits socat and libinput. Access ends when you stop or after five minutes."
+                            ? (Recorder::hasPolkitReader()
+                                   ? "\n\nPolkit can briefly reuse authorization for the keyboard and mouse reader across this desktop session. Each recording ends when you stop or after five minutes."
+                                   : "\n\nAuthorize the event reader for this session through Polkit. Linux will show /usr/bin/timeout, which limits socat and libinput. Access ends when you stop or after five minutes.")
                             : "\n\nYou can record pointer motion alone without keys, clicks or scrolling."),
               QMessageBox::Cancel, this);
           if (auth)
@@ -1691,6 +1700,17 @@ bool Studio::checkUi() {
   add(TypeText);
   auto input = props->findChild<QPlainTextEdit *>();
   if (!input)
+    return false;
+  auto interval = props->findChild<QSpinBox *>();
+  auto method = props->findChild<QComboBox *>();
+  if (!interval || !method || interval->value() != CTASK_TYPE_DELAY_MS)
+    return false;
+  interval->setValue(17);
+  method->setCurrentIndex(1);
+  if (interval->isEnabled() || seq.steps.at(currentRow()).typeDelayMs != 17)
+    return false;
+  method->setCurrentIndex(0);
+  if (!interval->isEnabled())
     return false;
   input->setPlainText("Olá!\nTeste");
   if (seq.steps.at(currentRow()).content != input->toPlainText())

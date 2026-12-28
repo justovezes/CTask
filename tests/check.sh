@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export CTASK_LAYOUT=us
 cd "$(dirname "$0")/.."
 root=$PWD
 tmp=$(mktemp -d)
@@ -129,6 +130,7 @@ echo "Desktop routing OK"
 cat >mocks/python3 <<'SH'
 #!/bin/sh
 set -eu
+printf "%s" "$3" >helper.py
 exec 1>&0
 read_frame_request() {
   test "$(/bin/dd bs=1 count=1 2>/dev/null)" = F
@@ -154,3 +156,4 @@ chmod +x mocks/python3
 ${CC:-cc} -std=c11 -Wall -Wextra -Werror -pedantic -D_POSIX_C_SOURCE=200809L \
   ${CFLAGS:-} "$root/tests/wayland.c" -lpng -o wayland
 PATH="$PWD/mocks" CTASK_MOCK_DIR="$PWD/mocks" XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE ./wayland
+XDG_STATE_HOME="$tmp/state" python3 -I "$root/tests/portal.py"

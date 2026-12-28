@@ -84,8 +84,11 @@ ct_status ct_get_pixel(const ct_frame *frame, int x, int y, ct_pixel *out);
 int ct_color_matches(ct_pixel actual, ct_pixel expected, double tolerance_pct);
 // Uses Linux KEY_* codes. Pair each DOWN with UP on the same backend.
 ct_status ct_key(ct_input backend, unsigned code, ct_action action);
-// Direct typing uses the active layout. uinput and ydotool support ASCII only.
+// Physical typing supports US and Brazilian ABNT2. Override with CTASK_LAYOUT=br or us.
+#define CTASK_TYPE_DELAY_MS 45
 ct_status ct_type_text(ct_input backend, const char *text);
+// Wait only between characters. Zero disables the extra delay.
+ct_status ct_type_text_with_delay(ct_input backend, const char *text, int delay_ms);
 // Replaces the clipboard and sends Ctrl+V. Up to 4096 UTF-8 bytes.
 ct_status ct_paste_text(ct_input backend, const char *text);
 // Use BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE or BTN_EXTRA.
@@ -119,6 +122,9 @@ ct_status ct_drag_mouse_interruptible(ct_input backend, unsigned button,
                                       int ax, int ay, int bx, int by,
                                       int duration_ms, ct_cancel_fn cancel,
                                       void *user);
+ct_status ct_type_text_with_delay_interruptible(ct_input backend, const char *text,
+                                                int delay_ms, ct_cancel_fn cancel,
+                                                void *user);
 ct_status ct_type_text_interruptible(ct_input backend, const char *text,
                                      ct_cancel_fn cancel, void *user);
 ct_status ct_move_mouse_interruptible(ct_input backend, int ax, int ay,
@@ -461,9 +467,44 @@ static ct_status ct_stream_read(ct_frame *f, ct_screen source) {
       "Error.UnknownMethod','org.freedesktop.DBus.Error.UnknownInterface'):\n"
       "        reply(0,1)\n"
       "        sys.exit()\n"
-      "    raise\n"
-      "request('SelectSources','o',session,types=V('u',int(sys.argv[1])))\n"
-      "node=request('Start','os',session,'')['streams'][0][0]\n"
+      "    raise\n";
+  // Keep each literal within the C11 minimum supported string length.
+  static const char capture[] =
+      "options={'types':V('u',int(sys.argv[1]))}\n"
+      "cache=None\n"
+      "if sys.argv[1]=='1':\n"
+      "    try:\n"
+      "        version,=bus.call_sync(name,path,'org.freedesktop.DBus.Properties',\n"
+      "            'Get',V('(ss)',(iface,'version')),None,0,5000,None).unpack()\n"
+      "        if version>=4:\n"
+      "            import fcntl\n"
+      "            folder=os.path.join(GLib.get_user_state_dir(),'ctask')\n"
+      "            os.makedirs(folder,mode=0o700,exist_ok=True)\n"
+      "            lock=open(os.path.join(folder,'monitor.lock'),'a')\n"
+      "            fcntl.flock(lock,fcntl.LOCK_EX)\n"
+      "            cache=Gio.File.new_for_path(os.path.join(folder,'monitor.token'))\n"
+      "            options['persist_mode']=V('u',2)\n"
+      "            _,raw,_=cache.load_contents(None)\n"
+      "            if raw and len(raw)<=4096 and b'\\0' not in raw:\n"
+      "                options['restore_token']=V('s',raw.decode())\n"
+      "    except (GLib.Error,OSError,UnicodeError,AttributeError):\n"
+      "        pass\n"
+      "request('SelectSources','o',session,**options)\n"
+      "started=request('Start','os',session,'')\n"
+      "if cache:\n"
+      "    try:\n"
+      "        token=started.get('restore_token')\n"
+      "        if token:\n"
+      "            flags=Gio.FileCreateFlags\n"
+      "            cache.replace_contents(token.encode(),None,False,\n"
+      "                flags.PRIVATE|flags.REPLACE_DESTINATION,None)\n"
+      "        else:\n"
+      "            cache.delete(None)\n"
+      "    except GLib.Error:\n"
+      "        pass\n"
+      "    finally:\n"
+      "        lock.close()\n"
+      "node=started['streams'][0][0]\n"
       "res,fds=bus.call_with_unix_fd_list_sync(name,path,iface,'"
       "OpenPipeWireRemote',V('(oa{sv})',(session,{})),None,0,5000,None,None)\n"
       "fd=fds.get(res.unpack()[0])\n"
@@ -497,7 +538,10 @@ static ct_status ct_stream_read(ct_frame *f, ct_screen source) {
     ct_stop(&ct_stream);
   int opening = !ct_stream.pid;
   if (opening) {
-    ct_status s = ct_start(&ct_stream, script,
+    char helper[sizeof(script) + sizeof(capture) - 1];
+    memcpy(helper, script, sizeof(script) - 1);
+    memcpy(helper + sizeof(script) - 1, capture, sizeof(capture));
+    ct_status s = ct_start(&ct_stream, helper,
                            source == CTASK_PIPEWIRE_WINDOW ? "2" : "1");
     if (s)
       return s;
@@ -853,8 +897,25 @@ static ct_status ct_choose(ct_input *backend, int mouse) {
 }
 
 // US physical key positions. Validate the complete string before sending.
-static ct_status ct_type_ascii(const char *text, ct_cancel_fn cancel,
-                               void *user) {
+static int ct_brazilian_layout(void) {
+  const char *layout = getenv("CTASK_LAYOUT");
+  if (!layout || !*layout)
+    layout = getenv("XKB_DEFAULT_LAYOUT");
+  if (layout && *layout)
+    return !strcmp(layout, "br") || !strncmp(layout, "br,", 3);
+  FILE *file = fopen("/etc/X11/xorg.conf.d/00-keyboard.conf", "r");
+  if (!file)
+    return 0;
+  char line[512], value[64] = {0};
+  while (fgets(line, sizeof(line), file))
+    if (sscanf(line, " Option \"XkbLayout\" \"%63[^\"]", value) == 1)
+      break;
+  fclose(file);
+  return !strcmp(value, "br") || !strncmp(value, "br,", 3);
+}
+
+static ct_status ct_type_physical(ct_input backend, int br, const char *text, int delay_ms,
+                                  ct_cancel_fn cancel, void *user) {
   static const char plain[] =
       "1234567890-=qwertyuiop[]asdfghjkl;'\x60\\zxcvbnm,./ \t\n";
   static const char shifted[] =
@@ -875,19 +936,43 @@ static ct_status ct_type_ascii(const char *text, ct_cancel_fn cancel,
   for (; *text; text++) {
     if (cancel && cancel(user))
       return CTASK_CANCELLED;
-    const char *p = strchr(plain, *text);
-    int shift = !p;
-    if (shift)
-      p = strchr(shifted, *text);
-    if (!p)
-      return CTASK_UNSUPPORTED_TEXT;
-    ct_status s =
-        shift ? ct_press(ct_keyboard, KEY_LEFTSHIFT, CTASK_DOWN) : CTASK_OK;
-    if (!s)
-      s = ct_press(ct_keyboard, codes[p - (shift ? shifted : plain)],
-                   CTASK_TAP);
-    if (!s && shift)
-      s = ct_press(ct_keyboard, KEY_LEFTSHIFT, CTASK_UP);
+    unsigned key, mods[2] = {KEY_LEFTSHIFT, KEY_RIGHTALT};
+    size_t count = 0;
+    // ABNT2 punctuation pairs, unshifted then shifted. AltGr avoids
+    // composing a dead accent with the next character.
+    static const char pairs[] = "[{]};:'\"\\|/?~^";
+    static const unsigned brazil[] = {
+        KEY_RIGHTBRACE, KEY_BACKSLASH, KEY_SLASH, KEY_GRAVE, KEY_102ND,
+        KEY_RO, KEY_APOSTROPHE};
+    const char *pair = br ? strchr(pairs, *text) : NULL;
+    if (br && (unsigned char)*text == 0xc3) {
+      key = KEY_SEMICOLON;
+      count = (unsigned char)*++text == 0x87;
+    } else if (br && *text == '`') {
+      key = KEY_LEFTBRACE;
+      count = 2;
+    } else if (pair) {
+      size_t pos = (size_t)(pair - pairs);
+      key = brazil[pos / 2];
+      count = pos % 2;
+      if (*text == '~' || *text == '^') {
+        count = *text == '~' ? 1 : 2;
+        if (count == 1)
+          mods[0] = KEY_RIGHTALT;
+      }
+    } else {
+      const char *p = strchr(plain, *text);
+      if (!p) {
+        p = strchr(shifted, *text);
+        count = 1;
+      }
+      if (!p)
+        return CTASK_UNSUPPORTED_TEXT;
+      key = codes[p - (count ? shifted : plain)];
+    }
+    ct_status s = ct_key_combo(backend, key, mods, count, 0, NULL, NULL);
+    if (!s && delay_ms && text[1])
+      s = ct_delay(delay_ms, cancel, user);
     if (s)
       return s;
   }
@@ -960,7 +1045,18 @@ static ct_status ct_feed(char *const args[], const char *text, size_t n) {
 
 ct_status ct_type_text_interruptible(ct_input backend, const char *text,
                                      ct_cancel_fn cancel, void *user) {
-  if (!text || (unsigned)backend > CTASK_UINPUT)
+  return ct_type_text_with_delay_interruptible(backend, text, CTASK_TYPE_DELAY_MS,
+                                               cancel, user);
+}
+
+ct_status ct_type_text_with_delay(ct_input backend, const char *text, int delay_ms) {
+  return ct_type_text_with_delay_interruptible(backend, text, delay_ms, NULL, NULL);
+}
+
+ct_status ct_type_text_with_delay_interruptible(ct_input backend, const char *text,
+                                                int delay_ms, ct_cancel_fn cancel,
+                                                void *user) {
+  if (!text || delay_ms < 0 || delay_ms > 600000 || (unsigned)backend > CTASK_UINPUT)
     return CTASK_INVALID;
   if (!*text)
     return CTASK_OK;
@@ -973,27 +1069,41 @@ ct_status ct_type_text_interruptible(ct_input backend, const char *text,
   char *x[] = {"xdotool", "type", "--file", "-", NULL};
   char *y[] = {"ydotool", "type", "-f", "-", NULL};
   size_t left = strlen(text);
-  // ydotool 1.x maps ASCII to physical keys. Reject unsupported input before
+  int br = backend != CTASK_XDOTOOL && ct_brazilian_layout();
+  // Reject unsupported input before
   // typing a partial prefix.
   for (const unsigned char *p = (const unsigned char *)text; *p; ++p) {
     if ((*p < 32 && *p != '\n' && *p != '\t') || *p == 127)
       return CTASK_INVALID;
+    if (br && *p == 0xc3 && (p[1] == 0xa7 || p[1] == 0x87)) {
+      ++p;
+      continue;
+    }
     if (*p >= 128 && backend != CTASK_XDOTOOL)
       return CTASK_UNSUPPORTED_TEXT;
   }
-  if (backend == CTASK_UINPUT)
-    return ct_type_ascii(text, cancel, user);
+  if (backend == CTASK_UINPUT || br)
+    return ct_type_physical(backend, br, text, delay_ms, cancel, user);
   while (left) {
     if (cancel && cancel(user))
       return CTASK_CANCELLED;
     size_t n = left < 16 ? left : 16;
-    while (n && ((unsigned char)text[n] & 0xc0) == 0x80)
-      --n;
+    if (delay_ms) {
+      n = 1;
+      while (n < left && ((unsigned char)text[n] & 0xc0) == 0x80)
+        ++n;
+    } else {
+      while (n && ((unsigned char)text[n] & 0xc0) == 0x80)
+        --n;
+    }
     if (!n)
       return CTASK_INVALID;
     ct_status s = ct_feed(backend == CTASK_YDOTOOL ? y : x, text, n);
     if (s == CTASK_MISSING && automatic && backend == CTASK_XDOTOOL)
-      return ct_type_text_interruptible(CTASK_YDOTOOL, text, cancel, user);
+      return ct_type_text_with_delay_interruptible(CTASK_YDOTOOL, text, delay_ms,
+                                                   cancel, user);
+    if (!s && delay_ms && left > n)
+      s = ct_delay(delay_ms, cancel, user);
     if (s)
       return s;
     automatic = 0;

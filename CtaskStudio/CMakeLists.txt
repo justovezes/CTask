@@ -24,7 +24,15 @@ if(BUILD_TESTING)
     target_link_libraries(${suite}-test PRIVATE Qt6::Widgets Ctask::Runtime PNG::PNG PkgConfig::OCR)
     add_test(NAME ${suite} COMMAND ${suite}-test)
   endforeach()
-  set_tests_properties(engine PROPERTIES ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
+  set_tests_properties(engine PROPERTIES ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1;CTASK_LAYOUT=us")
   add_test(NAME gui COMMAND ctask-studio --check-ui)
   set_tests_properties(gui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_FORCE_STDERR_LOGGING=1")
 endif()
+
+# System-wide authorization is opt-in, independent of the application prefix.
+add_executable(ctask-studio-reader polkit/reader.c)
+install(TARGETS ctask-studio-reader RUNTIME DESTINATION /usr/libexec
+        COMPONENT studio-polkit EXCLUDE_FROM_ALL)
+install(FILES polkit/org.ctask.studio.record.policy
+        DESTINATION /usr/share/polkit-1/actions
+        COMPONENT studio-polkit EXCLUDE_FROM_ALL)

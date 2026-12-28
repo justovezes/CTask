@@ -73,6 +73,8 @@ Check your session with `echo "$XDG_SESSION_TYPE"`. For live capture, input, and
 
 On Wayland, install the portal backend for your desktop (KDE, GNOME, wlr, or Hyprland). Ctask first tries `/dev/uinput` for input. Your user needs write access to that device. The fallback uses `ydotool` 1.x with `ydotoold` running and an accessible socket. Recording requires separate read access to input devices.
 
+On portals supporting ScreenCast v4 or later, Ctask requests permission to remember the selected monitor. Allow the desktop to remember your choice on the first capture. Ctask saves the returned token in `$XDG_STATE_HOME/ctask/monitor.token` (normally `~/.local/state/ctask/monitor.token`). To choose another monitor, close active captures and delete that file. The desktop may prompt again if it cannot restore the selection.
+
 ## Command line
 
 Read a pixel from the bundled image, then preview a pointer move.
@@ -216,7 +218,7 @@ Use `ctask keys` to find names such as `Enter` and `"Page Up"`. Text arguments f
 | `key KEY [--hold MS] [--with MOD]...` | Send a key. Repeat `--with` for Ctrl, Alt, Shift, or Meta. Try `key S --hold 50 --with Ctrl --with Shift`. |
 | `keydown KEY` | Keep the key pressed across steps. |
 | `keyup KEY` | Release the key. Try `keydown Ctrl --then key A --then keyup Ctrl`. |
-| `type TEXT` | Type using the active layout. uinput and ydotool support ASCII here. |
+| `type TEXT [--delay MS]` | Wait between characters (0–600000 ms, default 45). Use `ctask type "Hello" --delay 20` for a shorter interval. Type ASCII or Brazilian ç/Ç with ABNT2. Set `CTASK_LAYOUT=br` or `CTASK_LAYOUT=us` to override layout detection. |
 | `paste TEXT` | Replace the clipboard and send Ctrl+V. Requires `wl-copy` or `xclip`. |
 | `delay MS` | Pause for 1–600000 ms. |
 

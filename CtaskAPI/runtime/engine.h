@@ -62,6 +62,7 @@ struct Step {
   QString key = "Enter";
   QString content;
   bool paste = false;
+  int typeDelayMs = CTASK_TYPE_DELAY_MS;
   bool expanded = true;
   int button = 0, direction = 0;
   bool keyEvent() const { return kind == KeyDown || kind == KeyUp; }

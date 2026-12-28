@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <action id="org.ctask.studio.record">
+    <description>Record keyboard and mouse events</description>
+    <description xml:lang="pt_BR">Gravar eventos de teclado e mouse</description>
+    <message>Authenticate to record all keystrokes and mouse events. This session can reuse the authorization briefly.</message>
+    <message xml:lang="pt_BR">Autentique-se para gravar todas as teclas e eventos do mouse. A sessão poderá reutilizar a autorização por um curto período.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ctask-studio-reader</annotate>
+  </action>
+</policyconfig>
