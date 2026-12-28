@@ -4,8 +4,8 @@ Ctask automates Linux desktops. Read pixels and text, move the pointer, send key
 
 | Start here | What you can do |
 | --- | --- |
-| [Single-header C API](#single-header-c-api) | Copy [ctask.h](CtaskAPI/ctask.h) into a C11 project. No Qt required. |
-| [Command line](#command-line) | Run actions from a shell, script, or chatbot and read JSON events. |
+| [Single-header C API](#single-header-c-api) | Copy [ctask.h](CtaskAPI/ctask.h) into a C11 project. |
+| [Command line](#command-line) | Run actions from a shell, script, or by AI agents and read JSON events. |
 | [Ctask Studio](#ctask-studio) | Record input, edit steps visually, and simulate a macro before running it. |
 
 The CLI and Studio share the same execution engine and JSON format. You can record a macro in Studio, run it from a script, and open it again for editing.
